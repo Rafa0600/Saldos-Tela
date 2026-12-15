@@ -82,6 +82,9 @@
   .btn.ancho { width:100%; flex:none; margin-top:8px; }
   .btn.chico { flex:0 0 auto; padding:10px 14px; }
   .fila2 { display:flex; gap:8px; }
+  .usuarios { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+  .usuarios .btn { padding:20px 8px; font-size:16px; }
+  .usuarios .vacio, .usuarios #uOtra { grid-column:1 / -1; }
   .paso { display:flex; align-items:center; gap:10px; }
   .paso button { width:52px; height:52px; border-radius:14px; border:0; background:#e9ebee; font-size:26px; font-weight:800; }
   .paso input { width:90px; text-align:center; font-size:26px; font-weight:800; border:1px solid var(--bd); border-radius:12px; padding:8px 4px; }
@@ -140,9 +143,8 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
   del(k) { try { localStorage.removeItem(k); } catch (_) {} },
 };
-const crudo = (k) => { try { const v = localStorage.getItem(k) || ''; return v[0] === '"' ? JSON.parse(v) : v; } catch (_) { return ''; } };
-// el repo es público: la clave NO va en el código. Es la misma de las otras apps (si ya está en el celu, la usa).
-const leerClave = () => ls.get(K_CLAVE, '') || crudo('mikra_produccion_clave') || crudo('mikra_clave_stock') || crudo('clave_hist');
+// el repo es público: la clave NO va en el código (está solo en Cloudflare). Se pone una vez en cada equipo.
+const leerClave = () => ls.get(K_CLAVE, '');
 let claveMala = false;
 const quien = () => ls.get(K_QUIEN, '');
 
@@ -168,6 +170,8 @@ async function api(ruta, opt = {}) {
   } catch (_) { throw new Error('Sin conexión. No se guardó, probá de nuevo.'); }
   if (r.status === 401) { claveMala = true; ls.del(K_CLAVE); pantallaClave('Esa clave no es. Probá de nuevo.'); throw new Error('Clave incorrecta'); }
   let j; try { j = await r.json(); } catch (_) { throw new Error('La nube respondió raro (' + r.status + ').'); }
+  if (r.status === 429) { if (ventanaClave) pantallaClave(j.error); throw new Error(j.error); }
+  if (r.status === 403 && j.error === 'usuario') { ls.del(K_QUIEN); pedirUsuario(); throw new Error('Elegí quién sos'); }
   if (!j.ok) throw new Error(j.error || 'Error');
   if (j.telas) {
     E = { telas: j.telas, rollos: j.rollos }; ls.set(K_CACHE, E);
@@ -322,7 +326,7 @@ function aviso(txt, mal = false) {
 // botón ocupado mientras se guarda
 async function conBoton(btn, fn) {
   btn.disabled = true;
-  try { await fn(); } catch (e) { if (e.message !== 'Falta la clave' && e.message !== 'Clave incorrecta') aviso(e.message, true); }
+  try { await fn(); } catch (e) { if (!['Falta la clave', 'Clave incorrecta', 'Elegí quién sos'].includes(e.message)) aviso(e.message, true); }
   finally { btn.disabled = false; }
 }
 
@@ -520,13 +524,13 @@ async function compartir() {
 function ajustes() {
   const m = modal(`
     <h2>⚙ Ajustes</h2>
-    <label class="lbl" for="aNom">Tu nombre (queda anotado en cada movimiento)</label>
-    <div class="fila2"><input id="aNom" class="inp" value="${esc(quien())}" autocomplete="off"><button class="btn pri chico" id="aNomOk">Guardar</button></div>
+    <label class="lbl">Usuario de este equipo (queda anotado en cada movimiento)</label>
+    <div class="fila2"><div class="inp" style="font-weight:700">👤 ${esc(quien() || '—')}</div><button class="btn gris chico" id="aUsu">Cambiar</button></div>
     <label class="lbl">Telas</label>
     <div id="aTelas"></div>
     <button class="btn gris ancho" id="aNueva">＋ Tela nueva</button>
-    <label class="lbl">Clave de la nube</label>
-    <button class="btn gris ancho" id="aClave">🔑 Cambiar la clave</button>
+    <label class="lbl">Este equipo</label>
+    <button class="btn gris ancho" id="aSalir">🔒 Salir (pide la clave de nuevo)</button>
     <div class="botones"><button class="btn gris" data-cerrar>Cerrar</button></div>`);
   const el = m.el;
   const pintarT = () => {
@@ -534,11 +538,7 @@ function ajustes() {
       <button data-ren="${t.id}" aria-label="Renombrar">✏️</button><button data-del="${t.id}" aria-label="Borrar">🗑</button></div>`).join('') || '<div class="vacio">No hay telas.</div>';
   };
   pintarT();
-  $('#aNomOk', el).onclick = () => {
-    const n = $('#aNom', el).value.replace(/\s+/g, ' ').trim();
-    if (!n) return aviso('Poné tu nombre.', true);
-    ls.set(K_QUIEN, n); pintarSync(); aviso('Listo, ' + n);
-  };
+  $('#aUsu', el).onclick = () => { m.cerrar(); pedirUsuario(); };
   $('#aTelas', el).onclick = async (e) => {
     const b = e.target.closest('[data-ren],[data-del]'); if (!b) return;
     const t = tela(+(b.dataset.ren || b.dataset.del)); if (!t) return;
@@ -559,7 +559,13 @@ function ajustes() {
     } catch (err) { aviso(err.message, true); }
   };
   $('#aNueva', el).onclick = async () => { try { if (await nuevaTela()) pintarT(); } catch (err) { aviso(err.message, true); } };
-  $('#aClave', el).onclick = () => { m.cerrar(); pantallaClave(); };
+  $('#aSalir', el).onclick = async () => {
+    const v = await elegir('¿Salir de este equipo?', 'Para volver a entrar hay que poner la clave y elegir el usuario.', [{ t: 'Cancelar', v: null }, { t: 'Salir', v: 'si', cls: 'rojo' }]);
+    if (!v) return;
+    ls.del(K_CLAVE); ls.del(K_QUIEN); ls.del(K_CACHE);
+    E = { telas: [], rollos: [] }; SYNC = { ok: 0, err: '' };
+    m.cerrar(); pintar(); pantallaClave();
+  };
 }
 
 // ---- Primera vez: clave y nombre ----
@@ -567,8 +573,8 @@ let ventanaClave = null;
 function pantallaClave(error = '') {
   if (ventanaClave) { const e = $('#cErr', ventanaClave.el); if (e) e.textContent = error; return; }
   ventanaClave = modal(`
-    <h2>🔑 Clave de la nube</h2>
-    <p class="sub">Es la misma clave de las otras apps (Stock, Historial, Producción). Se pide una sola vez en cada celu.</p>
+    <h2>🔑 Clave para entrar</h2>
+    <p class="sub">Se pone una sola vez en cada equipo (celu o compu).</p>
     <input id="cClave" class="inp" type="password" autocomplete="current-password" placeholder="Clave">
     <div id="cErr" style="color:var(--mal);font-size:14px;margin-top:6px;min-height:18px">${esc(error)}</div>
     <div class="botones">${leerClave() && !claveMala ? '<button class="btn gris" data-cerrar>Cancelar</button>' : ''}<button class="btn pri" id="cOk">Entrar</button></div>`,
@@ -578,36 +584,46 @@ function pantallaClave(error = '') {
     const c = inp.value.trim(); if (!c) return;
     ls.set(K_CLAVE, c); claveMala = false;
     $('#cErr', el).textContent = 'Probando…';
-    await api('/api/estado');
+    let j;
+    try { j = await api('/api/usuarios'); }
+    catch (e) { ls.del(K_CLAVE); if (ventanaClave && e.message !== 'Clave incorrecta') $('#cErr', el).textContent = e.message; throw e; }
     ventanaClave.cerrar();
-    if (!quien()) pedirNombre();
+    if (!j.usuarios.includes(quien())) pedirUsuario(j.usuarios); else refrescar();
   });
   $('#cOk', el).onclick = entrar;
   inp.onkeydown = (e) => { if (e.key === 'Enter') entrar(); };
   setTimeout(() => inp.focus(), 50);
 }
 
-function pedirNombre() {
-  const m = modal(`
-    <h2>👋 ¿Quién sos?</h2>
-    <p class="sub">Tu nombre queda anotado en cada cosa que cargues o saques, así todos saben quién fue.</p>
-    <input id="nNom" class="inp" autocomplete="given-name" placeholder="Tu nombre">
-    <div class="botones"><button class="btn pri" id="nOk">Listo</button></div>`, { fijo: true });
-  const inp = $('#nNom', m.el);
-  const ok = () => {
-    const n = inp.value.replace(/\s+/g, ' ').trim();
-    if (!n) return inp.focus();
-    ls.set(K_QUIEN, n); m.cerrar(); pintarSync();
-  };
-  $('#nOk', m.el).onclick = ok;
-  inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
-  setTimeout(() => inp.focus(), 50);
+// Usuarios fijos (la lista viene de la nube, no está en el código): Rafa Celu, Rafa Compu, Benja Celu, Benja Compu…
+let ventanaUsuario = null;
+async function pedirUsuario(lista) {
+  if (ventanaUsuario || ventanaClave) return;
+  ventanaUsuario = modal(`
+    <h2>👤 ¿Quién sos?</h2>
+    <p class="sub">Elegí tu usuario: queda anotado en todo lo que cargues o saques. Se elige una sola vez en cada equipo.</p>
+    <div class="usuarios" id="uLista"><div class="vacio">Cargando…</div></div>`,
+    { fijo: true, alCerrar: () => (ventanaUsuario = null) });
+  const el = ventanaUsuario.el;
+  try { if (!lista) lista = (await api('/api/usuarios')).usuarios; }
+  catch (e) {
+    if (['Falta la clave', 'Clave incorrecta'].includes(e.message)) { ventanaUsuario.cerrar(); return; }   // primero la clave
+    $('#uLista', el).innerHTML = `<div class="vacio">${esc(e.message)}</div><button class="btn gris" id="uOtra">Reintentar</button>`;
+    $('#uOtra', el).onclick = () => { ventanaUsuario.cerrar(); pedirUsuario(); };
+    return;
+  }
+  $('#uLista', el).innerHTML = lista.map((n) => `<button class="btn ${n === quien() ? 'pri' : 'gris'}" data-u="${esc(n)}">${esc(n)}</button>`).join('');
+  el.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => {
+    ls.set(K_QUIEN, b.dataset.u);
+    ventanaUsuario.cerrar(); pintarSync(); aviso('Hola, ' + b.dataset.u);
+    refrescar();
+  }));
 }
 
 // ===== Arranque =====
 pintar();
 if (!leerClave()) pantallaClave();
-else refrescar().then(() => { if (!quien() && !ventanaClave) pedirNombre(); });
+else refrescar().then(() => { if (!quien()) pedirUsuario(); });
 setInterval(() => { if (!document.hidden) refrescar(); }, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescar(); });
 
