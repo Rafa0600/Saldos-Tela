@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Saldos de tela</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg:#f2f3f5; --card:#fff; --tx:#1d1d1f; --mut:#6b7280; --bd:#e6e8eb; --pri:#0f766e; --pri2:#e3f3f1; --ok:#2e7d32; --ok2:#e8f5e9; --mal:#c62828; --mal2:#fdecea; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; }
+  body { background:var(--bg); color:var(--tx); font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  body.con-modal { overflow:hidden; }
+  button, input, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+
+  header { background:var(--pri); color:#fff; padding:10px 16px; padding-top:calc(10px + env(safe-area-inset-top)); display:flex; align-items:center; gap:8px; position:sticky; top:0; z-index:5; }
+  header .tit { flex:1; min-width:0; }
+  header .tit b { font-size:18px; display:block; }
+  header #sync { font-size:12px; opacity:.85; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header button { border:0; background:rgba(255,255,255,.18); color:#fff; border-radius:8px; padding:7px 10px; font-weight:600; font-size:13px; }
+  main { max-width:640px; margin:0 auto; padding:12px 16px calc(96px + env(safe-area-inset-bottom)); }
+
+  .card { background:var(--card); border-radius:14px; padding:12px 14px; margin-top:12px; box-shadow:0 1px 3px rgba(0,0,0,.07); }
+  .total { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .total .num { font-size:34px; font-weight:800; color:var(--pri); line-height:1; }
+  .total .txt { color:var(--mut); flex:1; }
+  .total .compartir { border:0; background:var(--pri2); color:var(--pri); border-radius:10px; padding:7px 10px; font-weight:700; font-size:13px; white-space:nowrap; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .chip { border:1px solid var(--bd); background:#fff; border-radius:16px; padding:6px 11px; font-weight:600; font-size:13px; white-space:nowrap; }
+  .chip b { color:var(--pri); margin-left:3px; }
+  .chip.on { background:var(--pri); color:#fff; border-color:var(--pri); }
+  .chip.on b { color:#fff; }
+  .chip.nueva { border-style:dashed; color:var(--pri); }
+  .buscar { width:100%; border:1px solid var(--bd); border-radius:12px; padding:10px 12px; background:#fff; margin-top:12px; outline:none; }
+  .buscar:focus, .inp:focus { border-color:var(--pri); }
+
+  .grupo h3 { margin:0; font-size:13px; text-transform:uppercase; letter-spacing:.02em; color:var(--pri); display:flex; align-items:center; gap:8px; }
+  .grupo h3 span { flex:1; }
+  .grupo h3 small { color:var(--mut); font-weight:600; text-transform:none; font-size:13px; }
+  .grupo h3 button { border:0; background:var(--pri2); color:var(--pri); border-radius:8px; width:30px; height:28px; font-size:18px; font-weight:700; line-height:1; }
+  .fila { display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--bd); }
+  h3 + .fila { margin-top:6px; }
+  .fila .info { flex:1; min-width:0; cursor:pointer; padding:2px 0; }
+  .fila .col { font-weight:700; }
+  .fila .col i { font-weight:500; color:var(--mut); }
+  .fila .nota { font-size:13px; color:var(--mut); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fila .cant { font-size:22px; font-weight:800; min-width:34px; text-align:center; }
+  .rb { width:42px; height:42px; border-radius:12px; border:0; font-size:24px; font-weight:800; line-height:1; flex:0 0 auto; }
+  .rb.menos { background:var(--mal2); color:var(--mal); }
+  .rb.mas { background:var(--ok2); color:var(--ok); }
+  details.term { margin-top:12px; }
+  details.term summary { cursor:pointer; color:var(--mut); font-weight:600; font-size:14px; padding:6px 2px; }
+  details.term .fila .col, details.term .fila .cant { color:var(--mut); }
+  .vacio { color:var(--mut); text-align:center; padding:18px 6px; font-size:14px; }
+
+  .pie { position:fixed; left:0; right:0; bottom:0; background:rgba(242,243,245,.96); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:8px; justify-content:center; border-top:1px solid var(--bd); z-index:4; }
+  .pie button { border:0; border-radius:12px; padding:13px 12px; font-weight:700; font-size:15px; white-space:nowrap; }
+  .pie .agregar { flex:1; max-width:300px; background:var(--pri); color:#fff; }
+  .pie .gris { background:#e3e5e8; }
+
+  .fondo { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:20; display:flex; align-items:flex-end; justify-content:center; }
+  .hoja { background:#fff; width:100%; max-width:520px; max-height:92vh; overflow:auto; border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  @media (min-width:600px) { .fondo { align-items:center; } .hoja { border-radius:18px; } }
+  .hoja h2 { margin:0 0 4px; font-size:19px; }
+  .hoja .sub { margin:0 0 6px; color:var(--mut); }
+  .lbl { display:block; font-size:13px; font-weight:700; color:var(--mut); margin:14px 0 6px; }
+  .inp { width:100%; border:1px solid var(--bd); border-radius:10px; padding:10px 12px; background:#fff; outline:none; }
+  textarea.inp { resize:vertical; margin-top:8px; }
+  .rapidas { margin-top:0; }
+  .rapidas .chip { font-weight:500; }
+  .botones { display:flex; gap:8px; margin-top:18px; }
+  .btn { flex:1; border:0; border-radius:12px; padding:13px; font-weight:700; font-size:15px; }
+  .btn.pri { background:var(--pri); color:#fff; }
+  .btn.gris { background:#e9ebee; }
+  .btn.rojo { background:var(--mal); color:#fff; }
+  .btn.verde { background:var(--ok); color:#fff; }
+  .btn.ancho { width:100%; flex:none; margin-top:8px; }
+  .btn.chico { flex:0 0 auto; padding:10px 14px; }
+  .fila2 { display:flex; gap:8px; }
+  .paso { display:flex; align-items:center; gap:10px; }
+  .paso button { width:52px; height:52px; border-radius:14px; border:0; background:#e9ebee; font-size:26px; font-weight:800; }
+  .paso input { width:90px; text-align:center; font-size:26px; font-weight:800; border:1px solid var(--bd); border-radius:12px; padding:8px 4px; }
+  .paso small { color:var(--mut); }
+  .grande { font-size:40px; font-weight:800; color:var(--pri); line-height:1.1; }
+  .grande small { font-size:16px; color:var(--mut); font-weight:600; }
+  .notaDet { background:#fff8e1; border-radius:10px; padding:8px 10px; margin-top:8px; white-space:pre-wrap; }
+  .hist { margin-top:6px; }
+  .mov { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--bd); }
+  .mov:first-child { border-top:0; }
+  .mov .d { min-width:44px; text-align:center; font-weight:800; border-radius:8px; padding:3px 0; align-self:flex-start; background:#eef0f2; }
+  .mov .d.mas { background:var(--ok2); color:var(--ok); }
+  .mov .d.menos { background:var(--mal2); color:var(--mal); }
+  .mov .mi { flex:1; min-width:0; font-size:14px; }
+  .mov .mn { color:var(--tx); font-style:italic; }
+  .mov .mf { color:var(--mut); font-size:12px; }
+  .tela-aj { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--bd); }
+  .tela-aj:first-child { border-top:0; }
+  .tela-aj span { flex:1; font-weight:600; }
+  .tela-aj small { color:var(--mut); }
+  .tela-aj button { border:0; background:#eef0f2; border-radius:8px; padding:6px 9px; }
+
+  #aviso { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(80px + env(safe-area-inset-bottom)); max-width:92vw; background:#263238; color:#fff; border-radius:12px; padding:10px 14px; font-size:14px; box-shadow:0 4px 14px rgba(0,0,0,.3); z-index:40; display:none; }
+  #aviso.mal { background:var(--mal); }
+</style>
+</head>
+<body>
+<header>
+  <div class="tit"><b>🧵 Saldos de tela</b><span id="sync">…</span></div>
+  <button id="instalar" hidden>⬇ Instalar</button>
+  <button id="cfg" aria-label="Ajustes">⚙</button>
+</header>
+<main>
+  <div class="card" id="resumen"></div>
+  <input class="buscar" id="buscar" type="search" placeholder="🔎 Buscar color, tela o nota…" autocomplete="off">
+  <div id="lista"></div>
+</main>
+<div class="pie">
+  <button class="gris" id="verMovs" aria-label="Movimientos">🕑 Movimientos</button>
+  <button class="agregar" id="agregar">＋ Agregar saldo</button>
+</div>
+<div id="aviso"></div>
+
+<script>
+// ===== Nube =====
+// Página publicada: rafa0600.github.io/Saldos-Tela · API: Worker mikra-saldos-tela (D1).
+// En la PC (localhost) usa el Worker de prueba local.
+const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+  ? 'http://localhost:8796'
+  : 'https://mikra-saldos-tela.rafaelassir.workers.dev';
+const K_CLAVE = 'saldos_clave', K_QUIEN = 'saldos_quien', K_CACHE = 'saldos_cache';
+const MOTIVOS = ['Manchado', 'Con fallas', 'Sobrante de corte', 'Fuera de tono', 'Agujereado'];
+
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (_) {} },
+};
+const crudo = (k) => { try { const v = localStorage.getItem(k) || ''; return v[0] === '"' ? JSON.parse(v) : v; } catch (_) { return ''; } };
+// el repo es público: la clave NO va en el código. Es la misma de las otras apps (si ya está en el celu, la usa).
+const leerClave = () => ls.get(K_CLAVE, '') || crudo('mikra_produccion_clave') || crudo('mikra_clave_stock') || crudo('clave_hist');
+let claveMala = false;
+const quien = () => ls.get(K_QUIEN, '');
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const plural = (n, s = 'rollo') => `${n} ${s}${n === 1 ? '' : 's'}`;
+
+let E = ls.get(K_CACHE, { telas: [], rollos: [] });     // último estado de la nube
+let FILTRO = 0, BUSCA = '';
+let SYNC = { ok: 0, err: '' }, ocupado = false;
+
+async function api(ruta, opt = {}) {
+  const clave = leerClave();
+  if (!clave || claveMala) { pantallaClave(); throw new Error('Falta la clave'); }
+  let r;
+  try {
+    r = await fetch(API + ruta, {
+      method: opt.method || 'GET',
+      headers: { 'X-Clave': clave, 'X-Usuario': encodeURIComponent(quien()), ...(opt.body ? { 'Content-Type': 'application/json' } : {}) },
+      body: opt.body ? JSON.stringify(opt.body) : undefined,
+    });
+  } catch (_) { throw new Error('Sin conexión. No se guardó, probá de nuevo.'); }
+  if (r.status === 401) { claveMala = true; ls.del(K_CLAVE); pantallaClave('Esa clave no es. Probá de nuevo.'); throw new Error('Clave incorrecta'); }
+  let j; try { j = await r.json(); } catch (_) { throw new Error('La nube respondió raro (' + r.status + ').'); }
+  if (!j.ok) throw new Error(j.error || 'Error');
+  if (j.telas) {
+    E = { telas: j.telas, rollos: j.rollos }; ls.set(K_CACHE, E);
+    SYNC = { ok: Date.now(), err: '' };
+    pintar();
+  }
+  return j;
+}
+
+async function refrescar() {
+  if (ocupado || !leerClave() || claveMala) return;
+  ocupado = true;
+  try { await api('/api/estado'); }
+  catch (e) { SYNC.err = e.message.startsWith('Sin conexión') ? 'sin conexión' : e.message; pintarSync(); }
+  finally { ocupado = false; }
+}
+
+// ===== Datos =====
+const tela = (id) => E.telas.find((t) => t.id === id);
+const rollo = (id) => E.rollos.find((r) => r.id === id);
+const nombreRollo = (r) => { const t = tela(r.tela_id); return (t ? t.nombre : '?') + (r.color ? ' · ' + r.color : ''); };
+const telasOrden = () => [...E.telas].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
+const totalTela = (id) => E.rollos.reduce((s, r) => s + (r.tela_id === id ? r.cantidad : 0), 0);
+const colores = () => [...new Set(E.rollos.map((r) => r.color).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+
+function coincide(r) {
+  if (FILTRO && r.tela_id !== FILTRO) return false;
+  if (!BUSCA) return true;
+  const t = tela(r.tela_id);
+  const txt = norm([t && t.nombre, r.color, r.nota].join(' '));
+  return norm(BUSCA).split(/\s+/).every((p) => txt.includes(p));
+}
+
+function grupos(rollos) {
+  return telasOrden().map((t) => {
+    const rs = rollos.filter((r) => r.tela_id === t.id).sort((a, b) => (a.color || '').localeCompare(b.color || '', 'es', { sensitivity: 'base' }));
+    return { tela: t, rollos: rs, total: rs.reduce((s, r) => s + r.cantidad, 0) };
+  }).filter((g) => g.rollos.length);
+}
+
+function fecha(s) {
+  if (!s) return '';
+  const d = new Date(s.replace(' ', 'T') + 'Z');
+  const hoy = new Date(), ayer = new Date(Date.now() - 864e5);
+  const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (d.toDateString() === hoy.toDateString()) return 'hoy ' + hora;
+  if (d.toDateString() === ayer.toDateString()) return 'ayer ' + hora;
+  return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', ...(d.getFullYear() !== hoy.getFullYear() ? { year: 'numeric' } : {}) }) + ' ' + hora;
+}
+
+// ===== Pantalla principal =====
+function pintarSync() {
+  const el = $('#sync');
+  if (SYNC.err) el.textContent = '⚠ ' + SYNC.err;
+  else if (SYNC.ok) el.textContent = '✓ Al día · ' + new Date(SYNC.ok).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + (quien() ? ' · ' + quien() : '');
+  else el.textContent = 'Conectando…';
+}
+
+function pintar() {
+  pintarSync();
+  const activos = E.rollos.filter((r) => r.cantidad > 0);
+  const total = activos.reduce((s, r) => s + r.cantidad, 0);
+  const conRollos = telasOrden().filter((t) => totalTela(t.id) > 0 || t.id === FILTRO);
+  $('#resumen').innerHTML = `
+    <div class="total"><span class="num">${total}</span><span class="txt">${total === 1 ? 'rollo' : 'rollos'} de saldo · ${plural(new Set(activos.map((r) => r.tela_id)).size, 'tela')}</span>
+      <button class="compartir" id="compartir">📤 Pasar resumen</button></div>
+    <div class="chips">
+      <button class="chip ${FILTRO ? '' : 'on'}" data-f="0">Todas</button>
+      ${conRollos.map((t) => `<button class="chip ${FILTRO === t.id ? 'on' : ''}" data-f="${t.id}">${esc(t.nombre)}<b>${totalTela(t.id)}</b></button>`).join('')}
+    </div>`;
+
+  const vis = activos.filter(coincide);
+  const term = E.rollos.filter((r) => r.cantidad === 0 && coincide(r));
+  let html = grupos(vis).map((g) => `
+    <div class="card grupo">
+      <h3><span>${esc(g.tela.nombre)}</span><small>${plural(g.total)}</small><button data-nuevo="${g.tela.id}" aria-label="Agregar ${esc(g.tela.nombre)}">＋</button></h3>
+      ${g.rollos.map(filaRollo).join('')}
+    </div>`).join('');
+  if (!vis.length) {
+    html = `<div class="card vacio">${E.rollos.length || E.telas.length
+      ? (BUSCA || FILTRO ? 'No hay saldos que coincidan.' : 'No quedan saldos. Tocá <b>＋ Agregar saldo</b> para cargar uno.')
+      : 'Cargando…'}</div>`;
+  }
+  if (term.length) {
+    html += `<details class="term" ${BUSCA ? 'open' : ''}><summary>Terminados (${term.length}) — quedaron en 0</summary>
+      <div class="card">${term.map(filaRollo).join('')}</div></details>`;
+  }
+  $('#lista').innerHTML = html;
+}
+
+function filaRollo(r) {
+  const t = tela(r.tela_id);
+  const conFiltro = FILTRO || BUSCA;
+  return `<div class="fila" data-id="${r.id}">
+    <div class="info" data-det="${r.id}">
+      <div class="col">${r.color ? esc(r.color) : '<i>sin color</i>'}${conFiltro && !FILTRO && t ? ' <i>· ' + esc(t.nombre) + '</i>' : ''}</div>
+      ${r.nota ? `<div class="nota">📝 ${esc(r.nota)}</div>` : ''}
+    </div>
+    <button class="rb menos" data-mov="${r.id}" data-s="-1" ${r.cantidad ? '' : 'disabled'} aria-label="Descontar">−</button>
+    <div class="cant">${r.cantidad}</div>
+    <button class="rb mas" data-mov="${r.id}" data-s="1" aria-label="Agregar">+</button>
+  </div>`;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f],[data-nuevo],[data-mov],[data-det]');
+  if (!b || b.closest('.fondo')) return;
+  if (b.dataset.f != null) { FILTRO = +b.dataset.f; pintar(); return; }
+  if (b.dataset.nuevo) return formSaldo(null, +b.dataset.nuevo);
+  if (b.dataset.mov) return movimiento(+b.dataset.mov, +b.dataset.s);
+  if (b.dataset.det) return detalle(+b.dataset.det);
+});
+$('#buscar').addEventListener('input', (e) => { BUSCA = e.target.value.trim(); pintar(); });
+$('#agregar').onclick = () => formSaldo(null, FILTRO || null);
+$('#verMovs').onclick = verMovs;
+document.addEventListener('click', (e) => { if (e.target.closest('#compartir')) compartir(); });
+$('#cfg').onclick = ajustes;
+
+// ===== Ventanas =====
+function modal(html, { fijo = false, alCerrar } = {}) {
+  const fondo = document.createElement('div');
+  fondo.className = 'fondo';
+  fondo.innerHTML = `<div class="hoja" role="dialog">${html}</div>`;
+  document.body.appendChild(fondo);
+  document.body.classList.add('con-modal');
+  const cerrar = () => {
+    fondo.remove();
+    if (!document.querySelector('.fondo')) document.body.classList.remove('con-modal');
+    if (alCerrar) alCerrar();
+  };
+  if (!fijo) fondo.addEventListener('click', (e) => { if (e.target === fondo) cerrar(); });
+  fondo.querySelectorAll('[data-cerrar]').forEach((b) => (b.onclick = cerrar));
+  return { el: fondo.firstElementChild, cerrar };
+}
+
+function elegir(titulo, texto, botones) {
+  return new Promise((ok) => {
+    const m = modal(`<h2>${titulo}</h2><p class="sub">${texto}</p><div class="botones">${botones.map((b, i) => `<button class="btn ${b.cls || 'gris'}" data-i="${i}">${b.t}</button>`).join('')}</div>`,
+      { alCerrar: () => ok(null) });
+    // primero se responde y después se cierra (al cerrar, alCerrar respondería null)
+    m.el.querySelectorAll('[data-i]').forEach((x) => (x.onclick = () => { ok(botones[+x.dataset.i].v); m.cerrar(); }));
+  });
+}
+
+let avisoT;
+function aviso(txt, mal = false) {
+  const el = $('#aviso');
+  el.textContent = txt; el.className = mal ? 'mal' : ''; el.style.display = 'block';
+  clearTimeout(avisoT); avisoT = setTimeout(() => (el.style.display = 'none'), mal ? 5000 : 2800);
+}
+
+// botón ocupado mientras se guarda
+async function conBoton(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch (e) { if (e.message !== 'Falta la clave' && e.message !== 'Clave incorrecta') aviso(e.message, true); }
+  finally { btn.disabled = false; }
+}
+
+function paso(v, max) {
+  return `<div class="paso"><button type="button" data-d="-1">−</button><input type="number" inputmode="numeric" min="1" ${max ? `max="${max}"` : ''} value="${v}"><button type="button" data-d="1">+</button>${max ? `<small>de ${max}</small>` : ''}</div>`;
+}
+function armarPaso(el, alCambiar) {
+  const inp = $('.paso input', el), max = +inp.max || 9999;
+  const val = () => Math.min(Math.max(parseInt(inp.value, 10) || 0, 0), max);
+  el.querySelectorAll('.paso [data-d]').forEach((b) => (b.onclick = () => { inp.value = Math.min(Math.max(val() + +b.dataset.d, 1), max); alCambiar && alCambiar(val()); }));
+  inp.oninput = () => alCambiar && alCambiar(val());
+  return val;
+}
+
+async function nuevaTela() {
+  const n = (prompt('Nombre de la tela nueva:') || '').trim();
+  if (!n) return null;
+  const j = await api('/api/telas', { method: 'POST', body: { nombre: n } });
+  aviso('Tela agregada: ' + n);
+  return j.id;
+}
+
+// ---- Agregar saldo / cambiar datos ----
+function formSaldo(r, telaInicial) {
+  let telaSel = r ? r.tela_id : telaInicial || null;
+  const m = modal(`
+    <h2>${r ? '✏️ Cambiar datos' : '＋ Agregar saldo'}</h2>
+    <label class="lbl">Tela</label>
+    <div class="chips" id="fTelas" style="margin-top:0"></div>
+    <label class="lbl" for="fColor">Color</label>
+    <input id="fColor" class="inp" list="dlColores" autocomplete="off" placeholder="Ej: Negro, Azul marino (si no tiene, vacío)" value="${esc(r ? r.color : '')}">
+    <datalist id="dlColores">${colores().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+    ${r ? '' : `<label class="lbl">Cuántos rollos</label>${paso(1)}`}
+    <label class="lbl" for="fNota">Motivo / nota</label>
+    <div class="chips rapidas">${MOTIVOS.map((x) => `<button type="button" class="chip" data-m="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <textarea id="fNota" class="inp" rows="2" placeholder="Por qué quedó de saldo, dónde está, etc.">${esc(r ? r.nota : '')}</textarea>
+    <div class="botones"><button class="btn gris" data-cerrar>Cancelar</button><button class="btn pri" id="fOk">${r ? 'Guardar' : 'Agregar'}</button></div>`);
+  const el = m.el;
+  const pintarTelas = () => {
+    $('#fTelas', el).innerHTML = telasOrden().map((t) => `<button type="button" class="chip ${t.id === telaSel ? 'on' : ''}" data-t="${t.id}">${esc(t.nombre)}</button>`).join('')
+      + '<button type="button" class="chip nueva" data-t="nueva">＋ Tela nueva</button>';
+  };
+  pintarTelas();
+  $('#fTelas', el).onclick = async (e) => {
+    const b = e.target.closest('[data-t]'); if (!b) return;
+    if (b.dataset.t === 'nueva') {
+      try { const id = await nuevaTela(); if (id) telaSel = id; } catch (err) { aviso(err.message, true); }
+    } else telaSel = +b.dataset.t;
+    pintarTelas();
+  };
+  el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
+    const ta = $('#fNota', el), v = ta.value.trim();
+    if (!norm(v).includes(norm(b.dataset.m))) ta.value = v ? v + ', ' + b.dataset.m.toLowerCase() : b.dataset.m;
+  }));
+  const cant = r ? null : armarPaso(el);
+
+  $('#fOk', el).onclick = (e) => conBoton(e.currentTarget, async () => {
+    if (!telaSel) throw new Error('Elegí la tela.');
+    const color = $('#fColor', el).value.replace(/\s+/g, ' ').trim();
+    const nota = $('#fNota', el).value.trim();
+    if (r) {
+      await api('/api/rollos/' + r.id, { method: 'PUT', body: { tela_id: telaSel, color, nota } });
+      m.cerrar(); aviso('Guardado ✓'); return;
+    }
+    const n = cant();
+    if (n < 1) throw new Error('Poné cuántos rollos.');
+    const igual = E.rollos.find((x) => x.tela_id === telaSel && norm(x.color) === norm(color));
+    if (igual) {
+      const v = await elegir('Ya está cargado',
+        `Ya hay <b>${igual.cantidad}</b> de <b>${esc(nombreRollo(igual))}</b>${igual.nota ? ' (' + esc(igual.nota) + ')' : ''}. ¿Sumás estos ${n} a ese?`,
+        [{ t: 'Sumar a ese', v: 'sumar', cls: 'pri' }, { t: 'Cargar aparte', v: 'aparte' }]);
+      if (!v) return;
+      if (v === 'sumar') {
+        const j = await api(`/api/rollos/${igual.id}/mov`, { method: 'POST', body: { delta: n, nota } });
+        m.cerrar(); aviso(`Sumado ✓ · ${nombreRollo(igual)}: ${j.queda}`); return;
+      }
+    }
+    await api('/api/rollos', { method: 'POST', body: { tela_id: telaSel, color, cantidad: n, nota } });
+    m.cerrar(); aviso(`Agregado ✓ · ${plural(n)}`);
+  });
+  if (!r) setTimeout(() => (telaSel ? $('#fColor', el).focus() : null), 50);
+}
+
+// ---- Descontar / agregar rollos a un saldo ----
+function movimiento(id, signo, alListo) {
+  const r = rollo(id); if (!r) return;
+  if (signo < 0 && !r.cantidad) return aviso('No le quedan rollos.', true);
+  const m = modal(`
+    <h2>${signo < 0 ? '➖ Descontar' : '➕ Agregar rollos'}</h2>
+    <p class="sub"><b>${esc(nombreRollo(r))}</b> · hay <b>${r.cantidad}</b></p>
+    <label class="lbl">${signo < 0 ? '¿Cuántos sacás?' : '¿Cuántos agregás?'}</label>
+    ${paso(1, signo < 0 ? r.cantidad : 0)}
+    <label class="lbl" for="mNota">Nota (opcional)</label>
+    <input id="mNota" class="inp" autocomplete="off" placeholder="${signo < 0 ? 'Ej: para el corte 445' : 'Ej: sobró del corte 450'}">
+    <div class="botones"><button class="btn gris" data-cerrar>Cancelar</button><button class="btn ${signo < 0 ? 'rojo' : 'verde'}" id="mOk"></button></div>`);
+  const el = m.el, ok = $('#mOk', el);
+  const rotulo = (n) => (ok.textContent = (signo < 0 ? 'Descontar ' : 'Agregar ') + n);
+  const val = armarPaso(el, rotulo); rotulo(1);
+  ok.onclick = () => conBoton(ok, async () => {
+    const n = val(); if (n < 1) throw new Error('Poné cuántos rollos.');
+    const j = await api(`/api/rollos/${id}/mov`, { method: 'POST', body: { delta: signo * n, nota: $('#mNota', el).value.trim() } });
+    m.cerrar();
+    aviso(j.queda === 0 ? `Se terminó ${nombreRollo(r)} (quedó en Terminados)` : `Listo ✓ · ${nombreRollo(r)}: quedan ${j.queda}`);
+    if (alListo) alListo();
+  });
+}
+
+// ---- Detalle de un saldo + historial ----
+function filaMov(x, conDetalle) {
+  const signo = x.tipo === 'cambio' ? '✏️' : x.tipo === 'borrado' ? '🗑' : (x.delta > 0 ? '+' + x.delta : '−' + Math.abs(x.delta));
+  const cls = x.tipo === 'alta' || x.tipo === 'suma' ? 'mas' : x.tipo === 'resta' ? 'menos' : '';
+  const txt = { alta: 'Alta', suma: 'Agregó', resta: 'Descontó', cambio: 'Cambió datos', borrado: 'Borró el saldo' }[x.tipo] || x.tipo;
+  const queda = x.tipo === 'cambio' || x.tipo === 'borrado' ? '' : ` · quedan ${x.queda}`;
+  return `<div class="mov"><span class="d ${cls}">${signo}</span><div class="mi">
+    <div>${conDetalle ? `<b>${esc(x.detalle)}</b> · ` : ''}${txt}${queda}</div>
+    ${x.nota ? `<div class="mn">${esc(x.nota)}</div>` : ''}
+    <div class="mf">${fecha(x.fecha)}${x.usuario ? ' · ' + esc(x.usuario) : ''}</div></div></div>`;
+}
+
+function detalle(id) {
+  const m = modal(`<div id="dArriba"></div><label class="lbl">Historial</label><div class="hist" id="dHist"><div class="vacio">Cargando…</div></div>
+    <div class="botones"><button class="btn gris" data-cerrar>Cerrar</button></div>`);
+  const el = m.el;
+  const cargarHist = async () => {
+    try {
+      const j = await api('/api/movs?rollo=' + id + '&limit=100');
+      $('#dHist', el).innerHTML = j.movs.length ? j.movs.map((x) => filaMov(x)).join('') : '<div class="vacio">Sin movimientos.</div>';
+    } catch (e) { $('#dHist', el).innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+  };
+  const pintarArriba = () => {
+    const r = rollo(id);
+    if (!r) { m.cerrar(); return; }
+    $('#dArriba', el).innerHTML = `
+      <p class="sub" style="margin:0">${esc((tela(r.tela_id) || {}).nombre || '')}</p>
+      <h2>${r.color ? esc(r.color) : '<i>sin color</i>'}</h2>
+      <div class="grande">${r.cantidad} <small>${r.cantidad === 1 ? 'rollo' : 'rollos'}</small></div>
+      ${r.nota ? `<div class="notaDet">📝 ${esc(r.nota)}</div>` : ''}
+      <div class="botones">
+        <button class="btn rojo" id="dMenos" ${r.cantidad ? '' : 'disabled'}>− Descontar</button>
+        <button class="btn verde" id="dMas">+ Agregar</button>
+      </div>
+      <div class="botones" style="margin-top:8px">
+        <button class="btn gris" id="dEdit">✏️ Cambiar datos</button>
+        <button class="btn gris" id="dBorrar">🗑 Borrar</button>
+      </div>`;
+    const despues = () => { pintarArriba(); cargarHist(); };
+    $('#dMenos', el).onclick = () => movimiento(id, -1, despues);
+    $('#dMas', el).onclick = () => movimiento(id, 1, despues);
+    $('#dEdit', el).onclick = () => { m.cerrar(); formSaldo(r); };
+    $('#dBorrar', el).onclick = async () => {
+      const v = await elegir('¿Borrar este saldo?',
+        `Se borra <b>${esc(nombreRollo(r))}</b>${r.cantidad ? ` con <b>${plural(r.cantidad)}</b>` : ''}. Si sacaste rollos, mejor usá <b>− Descontar</b> así queda anotado.`,
+        [{ t: 'Cancelar', v: null }, { t: 'Borrar', v: 'si', cls: 'rojo' }]);
+      if (!v) return;
+      try { await api('/api/rollos/' + id, { method: 'DELETE' }); m.cerrar(); aviso('Borrado'); } catch (e) { aviso(e.message, true); }
+    };
+  };
+  pintarArriba(); cargarHist();
+}
+
+// ---- Movimientos de todos ----
+async function verMovs() {
+  const m = modal(`<h2>🕑 Movimientos</h2><p class="sub">Lo último que se cargó o se sacó, de todos.</p><div class="hist" id="gHist"><div class="vacio">Cargando…</div></div>
+    <div class="botones"><button class="btn gris" data-cerrar>Cerrar</button></div>`);
+  try {
+    const j = await api('/api/movs?limit=150');
+    $('#gHist', m.el).innerHTML = j.movs.length ? j.movs.map((x) => filaMov(x, true)).join('') : '<div class="vacio">Todavía no hay movimientos.</div>';
+  } catch (e) { $('#gHist', m.el).innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+}
+
+// ---- Compartir resumen (texto para WhatsApp) ----
+function textoResumen() {
+  const activos = E.rollos.filter((r) => r.cantidad > 0);
+  const total = activos.reduce((s, r) => s + r.cantidad, 0);
+  const l = [`*SALDOS DE TELA* · ${new Date().toLocaleDateString('es-AR')}`, ''];
+  for (const g of grupos(activos)) {
+    l.push(`*${g.tela.nombre.toUpperCase()}* (${g.total})`);
+    for (const r of g.rollos) l.push(`${r.cantidad} ${r.color || (r.cantidad === 1 ? 'rollo' : 'rollos')}${r.nota ? ' — ' + r.nota.split('\n')[0] : ''}`);
+    l.push('');
+  }
+  l.push(`*Total: ${plural(total)}*`);
+  return l.join('\n');
+}
+async function compartir() {
+  const txt = textoResumen();
+  if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    try { await navigator.share({ text: txt }); } catch (_) {}
+    return;
+  }
+  try { await navigator.clipboard.writeText(txt); aviso('Resumen copiado. Pegalo en WhatsApp.'); }
+  catch (_) { modal(`<h2>📤 Resumen</h2><textarea class="inp" rows="14" readonly>${esc(txt)}</textarea><div class="botones"><button class="btn gris" data-cerrar>Cerrar</button></div>`); }
+}
+
+// ---- Ajustes: nombre, telas, clave ----
+function ajustes() {
+  const m = modal(`
+    <h2>⚙ Ajustes</h2>
+    <label class="lbl" for="aNom">Tu nombre (queda anotado en cada movimiento)</label>
+    <div class="fila2"><input id="aNom" class="inp" value="${esc(quien())}" autocomplete="off"><button class="btn pri chico" id="aNomOk">Guardar</button></div>
+    <label class="lbl">Telas</label>
+    <div id="aTelas"></div>
+    <button class="btn gris ancho" id="aNueva">＋ Tela nueva</button>
+    <label class="lbl">Clave de la nube</label>
+    <button class="btn gris ancho" id="aClave">🔑 Cambiar la clave</button>
+    <div class="botones"><button class="btn gris" data-cerrar>Cerrar</button></div>`);
+  const el = m.el;
+  const pintarT = () => {
+    $('#aTelas', el).innerHTML = telasOrden().map((t) => `<div class="tela-aj"><span>${esc(t.nombre)}</span><small>${plural(totalTela(t.id))}</small>
+      <button data-ren="${t.id}" aria-label="Renombrar">✏️</button><button data-del="${t.id}" aria-label="Borrar">🗑</button></div>`).join('') || '<div class="vacio">No hay telas.</div>';
+  };
+  pintarT();
+  $('#aNomOk', el).onclick = () => {
+    const n = $('#aNom', el).value.replace(/\s+/g, ' ').trim();
+    if (!n) return aviso('Poné tu nombre.', true);
+    ls.set(K_QUIEN, n); pintarSync(); aviso('Listo, ' + n);
+  };
+  $('#aTelas', el).onclick = async (e) => {
+    const b = e.target.closest('[data-ren],[data-del]'); if (!b) return;
+    const t = tela(+(b.dataset.ren || b.dataset.del)); if (!t) return;
+    try {
+      if (b.dataset.ren) {
+        const n = (prompt('Nuevo nombre para ' + t.nombre + ':', t.nombre) || '').trim();
+        if (!n || n === t.nombre) return;
+        await api('/api/telas/' + t.id, { method: 'PUT', body: { nombre: n } });
+        aviso('Renombrada ✓');
+      } else {
+        const v = await elegir('¿Borrar la tela?', `Se borra <b>${esc(t.nombre)}</b> de la lista.`, [{ t: 'Cancelar', v: null }, { t: 'Borrar', v: 'si', cls: 'rojo' }]);
+        if (!v) return;
+        await api('/api/telas/' + t.id, { method: 'DELETE' });
+        if (FILTRO === t.id) FILTRO = 0;
+        aviso('Tela borrada');
+      }
+      pintarT();
+    } catch (err) { aviso(err.message, true); }
+  };
+  $('#aNueva', el).onclick = async () => { try { if (await nuevaTela()) pintarT(); } catch (err) { aviso(err.message, true); } };
+  $('#aClave', el).onclick = () => { m.cerrar(); pantallaClave(); };
+}
+
+// ---- Primera vez: clave y nombre ----
+let ventanaClave = null;
+function pantallaClave(error = '') {
+  if (ventanaClave) { const e = $('#cErr', ventanaClave.el); if (e) e.textContent = error; return; }
+  ventanaClave = modal(`
+    <h2>🔑 Clave de la nube</h2>
+    <p class="sub">Es la misma clave de las otras apps (Stock, Historial, Producción). Se pide una sola vez en cada celu.</p>
+    <input id="cClave" class="inp" type="password" autocomplete="current-password" placeholder="Clave">
+    <div id="cErr" style="color:var(--mal);font-size:14px;margin-top:6px;min-height:18px">${esc(error)}</div>
+    <div class="botones">${leerClave() && !claveMala ? '<button class="btn gris" data-cerrar>Cancelar</button>' : ''}<button class="btn pri" id="cOk">Entrar</button></div>`,
+    { fijo: true, alCerrar: () => (ventanaClave = null) });
+  const el = ventanaClave.el, inp = $('#cClave', el);
+  const entrar = () => conBoton($('#cOk', el), async () => {
+    const c = inp.value.trim(); if (!c) return;
+    ls.set(K_CLAVE, c); claveMala = false;
+    $('#cErr', el).textContent = 'Probando…';
+    await api('/api/estado');
+    ventanaClave.cerrar();
+    if (!quien()) pedirNombre();
+  });
+  $('#cOk', el).onclick = entrar;
+  inp.onkeydown = (e) => { if (e.key === 'Enter') entrar(); };
+  setTimeout(() => inp.focus(), 50);
+}
+
+function pedirNombre() {
+  const m = modal(`
+    <h2>👋 ¿Quién sos?</h2>
+    <p class="sub">Tu nombre queda anotado en cada cosa que cargues o saques, así todos saben quién fue.</p>
+    <input id="nNom" class="inp" autocomplete="given-name" placeholder="Tu nombre">
+    <div class="botones"><button class="btn pri" id="nOk">Listo</button></div>`, { fijo: true });
+  const inp = $('#nNom', m.el);
+  const ok = () => {
+    const n = inp.value.replace(/\s+/g, ' ').trim();
+    if (!n) return inp.focus();
+    ls.set(K_QUIEN, n); m.cerrar(); pintarSync();
+  };
+  $('#nOk', m.el).onclick = ok;
+  inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+  setTimeout(() => inp.focus(), 50);
+}
+
+// ===== Arranque =====
+pintar();
+if (!leerClave()) pantallaClave();
+else refrescar().then(() => { if (!quien() && !ventanaClave) pedirNombre(); });
+setInterval(() => { if (!document.hidden) refrescar(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescar(); });
+
+// instalar como app
+let instalarEv = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalarEv = e; $('#instalar').hidden = false; });
+$('#instalar').onclick = async () => { if (!instalarEv) return; instalarEv.prompt(); await instalarEv.userChoice; instalarEv = null; $('#instalar').hidden = true; };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
